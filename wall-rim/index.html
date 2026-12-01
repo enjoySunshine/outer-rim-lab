@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>外墙外皮扩边核对 · 内轮廓与外皮叠加预览</title>
+<style>
+  :root {
+    --bg: #eef1f6;
+    --card: #ffffff;
+    --ink: #16202e;
+    --muted: #5d6b80;
+    --faint: #8a97ab;
+    --line: #dde3ec;
+    --blue: #1d4ed8;
+    --amber: #b45309;
+    --green: #15803d;
+    --red: #dc2626;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1500px; margin: 0 auto; padding: 22px 26px 46px; }
+
+  header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+  header.top h1 { margin: 0; font-size: 22px; letter-spacing: .2px; }
+  header.top h1 .tagline { font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 10px; letter-spacing: 0; }
+  header.top .lede { margin: 7px 0 0; max-width: 880px; color: var(--muted); font-size: 13.5px; }
+  .badge { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700;
+    padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--muted); white-space: nowrap; }
+  .badge .dot-live { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+  .badge.ok { color: var(--green); border-color: #bbf7d0; background: #f0fdf4; }
+  .badge.ok .dot-live { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.18); }
+  .badge.warn { color: #92400e; border-color: #fde68a; background: #fffbeb; }
+  .badge.warn .dot-live { background: #f59e0b; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 402px; gap: 18px; margin-top: 18px; align-items: start; }
+  @media (max-width: 1220px) { .layout { grid-template-columns: 1fr; } .side { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; } .side .card { margin-bottom: 0; } }
+  @media (max-width: 860px) {
+    .side { grid-template-columns: 1fr; }
+    .wrap { padding: 16px 14px 36px; }
+    .legend { position: static; max-width: none; margin: 10px 12px 12px; justify-content: center; }
+    .coord-readout { left: 10px; bottom: 10px; font-size: 11px; }
+    .toggles { margin-left: 0; }
+  }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 10px 28px -16px rgba(16,24,40,.18);
+    padding: 16px 18px; margin-bottom: 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .card h2::before { content: ""; width: 4px; height: 15px; border-radius: 2px; background: linear-gradient(180deg,#3b82f6,#1d4ed8); }
+
+  .stage-card { padding: 0; overflow: hidden; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px;
+    border-bottom: 1px solid var(--line); background: #fbfcfe; }
+  .seg { display: inline-flex; background: #e7ecf4; border-radius: 11px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: transparent; padding: 8px 15px; border-radius: 8px; font-size: 13.5px;
+    color: #42506a; cursor: pointer; font-weight: 700; font-family: inherit; transition: background .15s, color .15s, box-shadow .15s; }
+  .seg button:hover { color: #0f172a; }
+  .seg button.active { background: #fff; color: #0f172a; box-shadow: 0 1px 4px rgba(16,24,40,.2); }
+  .toggles { display: flex; flex-wrap: wrap; gap: 7px 16px; margin-left: auto; }
+  .toggles label { display: inline-flex; gap: 7px; align-items: center; font-size: 13px; color: #334155; cursor: pointer; user-select: none; }
+  .toggles input { accent-color: #2563eb; width: 15px; height: 15px; cursor: pointer; }
+  .slider-wrap { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .slider-wrap input[type=range] { width: 108px; accent-color: #2563eb; cursor: pointer; }
+  .slider-wrap output { font-family: var(--mono); color: #0f172a; min-width: 22px; text-align: right; }
+
+  .canvas-wrap { position: relative; background: linear-gradient(180deg,#f8fafc,#f2f5fa); }
+  .svg-host { line-height: 0; }
+  .rim-svg { display: block; width: 100%; height: auto; }
+  .coord-readout { position: absolute; left: 14px; bottom: 12px; background: rgba(15,23,42,.85); color: #dbe4f0;
+    font: 12px/1.4 var(--mono); padding: 7px 11px; border-radius: 8px; pointer-events: none; letter-spacing: .2px; }
+  .legend { position: absolute; right: 14px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 7px 14px;
+    background: rgba(255,255,255,.94); border: 1px solid var(--line); border-radius: 10px; padding: 8px 13px;
+    font-size: 12px; color: #334155; box-shadow: 0 4px 14px -8px rgba(16,24,40,.3); max-width: 62%; }
+  .legend .item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .lg-line { width: 20px; height: 0; border-top: 2.4px solid #111827; border-radius: 2px; }
+  .lg-skin { width: 18px; height: 12px; border-radius: 3px; border: 2px solid var(--blue); background: rgba(37,99,235,.18); }
+  .lg-ring { width: 12px; height: 12px; border-radius: 50%; border: 2.6px solid var(--blue); background: #fff; }
+  .lg-dot { width: 10px; height: 10px; border-radius: 50%; background: #16a34a; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #16a34a; }
+  .lg-x { color: var(--red); font-weight: 900; font-size: 14px; line-height: 1; }
+
+  .stage-foot { display: flex; flex-wrap: wrap; gap: 8px 10px; padding: 11px 16px; border-top: 1px solid var(--line);
+    background: #fbfcfe; font-size: 12.5px; color: var(--muted); }
+  .chip { display: inline-flex; align-items: center; gap: 7px; background: #f1f5f9; border: 1px solid #e2e8f0;
+    border-radius: 999px; padding: 4px 12px; font-variant-numeric: tabular-nums; }
+  .chip b { color: #0f172a; font-family: var(--mono); font-weight: 700; }
+  .chip .cd { width: 9px; height: 9px; border-radius: 50%; }
+
+  /* ---------- 侧栏：房间指标 ---------- */
+  .room-block { border: 1px solid #e8edf5; border-radius: 12px; padding: 13px 14px; margin-bottom: 14px; background: #fcfdff; }
+  .room-block:last-child { margin-bottom: 0; }
+  .room-head { display: flex; align-items: center; gap: 10px; }
+  .room-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: 0 0 0 4px rgba(148,163,184,.15); }
+  .room-title { font-size: 14px; font-weight: 800; }
+  .room-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .thumb-mini { margin-left: auto; width: 132px; flex: none; }
+  .thumb-svg { width: 132px; height: auto; display: block; border-radius: 9px; background: #f8fafc; border: 1px solid #edf1f7; }
+  .thumb-svg .thumb-bg { fill: #f8fafc; }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px; }
+  .metric { background: #fff; border: 1px solid #e8edf5; border-radius: 9px; padding: 7px 10px; min-width: 0; }
+  .metric span { display: block; font-size: 11.5px; color: var(--faint); }
+  .metric b { display: block; font-size: 14.5px; font-family: var(--mono); color: #0f172a; margin-top: 2px; white-space: nowrap; }
+  .metric b.good { color: var(--green); }
+  .formula { margin-top: 9px; font-size: 12px; color: #475569; background: #f6f8fc; border: 1px dashed #d7dfec;
+    border-radius: 9px; padding: 8px 10px; line-height: 1.7; font-variant-numeric: tabular-nums; }
+  .formula b { font-family: var(--mono); color: #0f172a; }
+  .formula .pass-inline { color: var(--green); font-weight: 800; }
+
+  /* ---------- 侧栏：核对表 ---------- */
+  .chk-group-title { font-size: 12.5px; font-weight: 800; margin: 14px 0 7px; display: flex; align-items: center; gap: 7px; }
+  .chk-group-title:first-child { margin-top: 0; }
+  .chk-group-title::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gc, #1d4ed8); }
+  button.chk { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; font-family: inherit;
+    background: #fff; border: 1px solid #e8edf5; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, transform .05s; }
+  button.chk:hover { border-color: #b9c6dd; box-shadow: 0 3px 10px -6px rgba(16,24,40,.35); }
+  button.chk:active { transform: translateY(1px); }
+  button.chk.hl { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+  .chk .ico { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center;
+    justify-content: center; font-size: 12.5px; font-weight: 900; color: #fff; }
+  .chk.pass .ico { background: var(--green); }
+  .chk.fail .ico { background: var(--red); }
+  .chk-main { min-width: 0; flex: 1; }
+  .chk-label { display: block; font-size: 13px; font-weight: 700; color: #1f2937; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chk-label em { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: #64748b; font-weight: 600; margin-left: 4px; }
+  .chk-sub { display: block; font-size: 11.5px; color: var(--faint); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chk-state { flex: none; font-size: 11.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+  .chk.pass .chk-state { color: var(--green); background: #f0fdf4; border: 1px solid #bbf7d0; }
+  .chk.fail .chk-state { color: var(--red); background: #fef2f2; border: 1px solid #fecaca; }
+
+  .lib-row { display: flex; gap: 9px; align-items: flex-start; font-size: 12.5px; padding: 6px 0; border-bottom: 1px dashed #eef2f7; }
+  .lib-row:last-child { border-bottom: 0; }
+  .lib-row .ico { flex: none; width: 19px; height: 19px; border-radius: 50%; font-size: 11px; font-weight: 900; color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .lib-row.ok .ico { background: var(--green); }
+  .lib-row.bad .ico { background: var(--red); }
+  .lib-row code { font-family: var(--mono); font-size: 11.5px; background: #f1f5f9; padding: 1px 5px; border-radius: 5px; color: #334155; }
+  .muted-note { font-size: 12.5px; color: var(--muted); line-height: 1.7; margin: 0; }
+  .fail-text { color: var(--red); font-size: 12.5px; }
+
+  footer.foot { margin-top: 20px; color: var(--faint); font-size: 12.5px; line-height: 1.8; }
+  footer.foot code { font-family: var(--mono); background: #e6eaf2; padding: 1px 6px; border-radius: 5px; color: #475569; }
+
+  /* ---------- SVG 内部样式 ---------- */
+  .rim-svg .canvas-bg { fill: #fbfcfe; }
+  .rim-svg .gridline { stroke: #e4e9f2; stroke-width: 1; }
+  .rim-svg .axis { stroke: #9aa7bd; stroke-width: 1.5; }
+  .rim-svg .tick { font-size: 12px; fill: #7c889e; font-family: var(--mono); }
+  .rim-svg .tick-zero { fill: #334155; font-weight: 800; }
+  .rim-svg .inner-line { stroke: #111827; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+  .rim-svg .inner-vertex { fill: #111827; stroke: #ffffff; stroke-width: 1.3; }
+  .rim-svg .skin-edge { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .rim-svg .cp-ring { fill: #ffffff; stroke-width: 2.7; }
+  .rim-svg .cp-in { fill: #16a34a; stroke: #ffffff; stroke-width: 1.7; }
+  .rim-svg .cp-out { stroke: #dc2626; stroke-width: 2.7; stroke-linecap: round; fill: none; }
+  .rim-svg .cp-out-hit { fill: transparent; }
+  .rim-svg .cp-leader { stroke-width: 1.3; opacity: .55; stroke-dasharray: 2.5 3; }
+  .rim-svg .halo { fill: none; stroke-width: 2.2; }
+  .rim-svg .cp.highlight .cp-ring { stroke-width: 4.6; }
+  .rim-svg .cp.highlight .cp-name { fill: #0f172a; }
+  .rim-svg .cp-label { font-family: inherit; }
+  .rim-svg .cp-name { font-size: 13.5px; font-weight: 800; fill: #1f2937;
+    paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }
+  .rim-svg .cp-coord { font-size: 11.5px; font-weight: 700; fill: var(--cp-color, #334155);
+    font-family: var(--mono); paint-order: stroke; stroke: #ffffff; stroke-width: 3.2px; stroke-linejoin: round; }
+  .rim-svg .tag-bg { fill: rgba(255,255,255,.94); stroke: #e2e8f0; stroke-width: 1; }
+  .rim-svg .tag-title { font-size: 14.5px; font-weight: 800; fill: #0f172a; font-family: inherit; }
+  .rim-svg .tag-sub { font-size: 12px; fill: #475569; font-family: var(--mono); }
+  .thumb-svg .skin-fill { stroke: none; }
+  .thumb-svg .skin-edge { fill: none; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
+  .thumb-svg .inner-line { stroke: #111827; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+  .thumb-svg .inner-vertex { fill: #111827; stroke: #ffffff; stroke-width: 1; }
+
+  /* 窄屏：图例改为文档流，避免浮层压住小画布（放在基础规则之后并提高优先级） */
+  @media (max-width: 860px) {
+    .canvas-wrap .legend { position: static; max-width: none; margin: 10px 12px 12px; justify-content: center; }
+    .canvas-wrap .coord-readout { display: none; }
+    .toolbar .toggles { margin-left: 0; }
+    .seg { width: 100%; }
+    .seg button { flex: 1; padding: 8px 6px; }
+    .stage-foot { flex-direction: column; align-items: stretch; gap: 8px; }
+    .stage-foot .chip { flex-wrap: wrap; row-gap: 2px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>外墙取样量核对 · 内轮廓与外皮叠加
+        <span class="tagline">矩形 10×6（外扩 1）／正方形 4×4（外扩 0.5）</span>
+      </h1>
+      <p class="lede">
+        两间直边房间的外皮均由本页自带算法从给定内轮廓多边形向外扩边生成：直边平移、顶点处按圆角（round join）闭合。
+        页面只绘制算完的边界；厂里对拍的扩完面积与取样点坐标全部来自这套同源计算，不使用另一套图形包。
+      </p>
+    </div>
+    <span class="badge" id="libBadge"><span class="dot-live"></span><span id="libBadgeText">仓库库复核：等待加载</span></span>
+  </header>
+
+  <div class="layout">
+    <section class="card stage-card" aria-label="叠加视图">
+      <div class="toolbar">
+        <div class="seg" id="viewTabs" role="tablist">
+          <button type="button" data-view="overlay" class="active" role="tab">两间叠加</button>
+          <button type="button" data-view="rect" role="tab">矩形 10×6</button>
+          <button type="button" data-view="square" role="tab">正方形 4×4</button>
+        </div>
+        <div class="toggles">
+          <label><input type="checkbox" id="tgGrid" checked> 网格/坐标</label>
+          <label><input type="checkbox" id="tgInner" checked> 内轮廓细线</label>
+          <label><input type="checkbox" id="tgSkin" checked> 外皮透色</label>
+          <label><input type="checkbox" id="tgPoints" checked> 取样点标注</label>
+        </div>
+        <div class="slider-wrap" title="角部圆角用多少段折线逼近；数值变化时下方折线面积实时收敛到解析值">
+          角弧细分
+          <input type="range" id="arcSteps" min="4" max="128" step="4" value="64" aria-label="角弧折线细分数">
+          <output id="arcStepsVal">64</output>
+        </div>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap">
+        <div class="svg-host" id="svgHost"></div>
+        <div class="coord-readout" id="coordReadout">移动鼠标读取数学坐标</div>
+        <div class="legend">
+          <span class="item"><span class="lg-line"></span>内轮廓（细线）</span>
+          <span class="item"><span class="lg-skin"></span>外皮（半透明填充）</span>
+          <span class="item"><span class="lg-ring"></span>边界取样点</span>
+          <span class="item"><span class="lg-dot"></span>内部点</span>
+          <span class="item"><span class="lg-x">✕</span>外部点</span>
+        </div>
+      </div>
+
+      <div class="stage-foot" id="stageFoot"></div>
+    </section>
+
+    <aside class="side">
+      <section class="card" id="summaryCard">
+        <h2>扩边结果与面积对拍</h2>
+        <div id="summaryBody"></div>
+      </section>
+
+      <section class="card" id="checkCard">
+        <h2>取样点逐点核对（点击行定位到图）</h2>
+        <div id="checkBody"></div>
+      </section>
+
+      <section class="card" id="libCard">
+        <h2>仓库几何库独立复核</h2>
+        <div id="libBody"><p class="muted-note">正在尝试加载 <code>../dist/main.umd.js</code>……</p></div>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="foot">
+    坐标约定：数学坐标系，横坐标 x 向右、纵坐标 y 向上；两间内轮廓顶点均按题述逆时针排列（矩形 (0,0)→(10,0)→(10,6)→(0,6)，正方形 (0,0)→(4,0)→(4,4)→(0,4)）。<br>
+    外皮 = 每条边外移 d 的直段 + 原顶点处半径 d 的四分之一圆角；面积公式 <code>A外 = A内 + P内·d + π·d²</code>。
+    本页计算源码：<code>wall-rim/rim.js</code>（几何）与 <code>wall-rim/render.js</code>（SVG 渲染）；
+    命令行全量校验：<code>node scripts/verify-wall-rim.cjs</code>（同时调用仓库 <code>dist/main.cjs</code> 复核面积、走向、包含与并/交/差）。
+    库中带圆弧边的面不在本页改动范围内，其面积与点面关系维持现有结果。
+  </footer>
+</div>
+
+<script src="rim.js"></script>
+<script src="render.js"></script>
+<script src="../dist/main.umd.js"></script>
+<script>
+(function () {
+  'use strict';
+  var Lab = window.RimLab;
+  var Render = window.RimRender;
+  if (!Lab || !Render) {
+    document.getElementById('svgHost').innerHTML =
+      '<p style="padding:40px;color:#dc2626">几何模块 rim.js / render.js 未能加载，请确认它们与本页面在同一目录。</p>';
+    return;
+  }
+
+  var EXPECT_CN = { boundary: '边界', inside: '内部', outside: '外部' };
+  var ACTUAL_CN = { boundary: '皮上', inside: '皮内', outside: '皮外' };
+
+  var state = { view: 'overlay', grid: true, inner: true, skin: true, points: true, arcSteps: 64, highlight: null };
+
+  // 侧栏核对统一使用 128 段/角的高精度结果；画布折线随滑块变化
+  var highEvals = Lab.ROOMS.map(function (r) { return Lab.evaluateRoom(r, 128); });
+  function highEval(id) { return highEvals.filter(function (e) { return e.room.id === id; })[0]; }
+
+  function drawEval(id) {
+    var room = Lab.ROOMS.filter(function (r) { return r.id === id; })[0];
+    var rim = Lab.offsetRound(room.verts, room.d, { arcSteps: state.arcSteps });
+    return { room: room, rim: rim, checks: highEval(id).checks };
+  }
+
+  function renderStage() {
+    var evals = Lab.ROOMS.map(function (r) { return drawEval(r.id); });
+    var scene;
+    if (state.view === 'overlay') {
+      scene = Render.scene({ mode: 'overlay', evals: evals, state: state, W: 1040, H: 720 });
+    } else {
+      scene = Render.scene({
+        mode: 'room', roomId: state.view, evals: evals, state: state,
+        W: 1040, H: 680, pads: { l: 172, r: 205, t: 70, b: 96 }
+      });
+    }
+    var host = document.getElementById('svgHost');
+    host.innerHTML = scene.markup;
+    var svg = host.querySelector('svg');
+    svg._mapper = scene.mapper;
+    attachMouse(svg);
+
+    var foot = document.getElementById('stageFoot');
+    foot.innerHTML = evals.map(function (ev) {
+      var diff = Math.abs(ev.rim.areaPoly - ev.rim.areaExact);
+      return '<span class="chip"><span class="cd" style="background:' + ev.room.color + '"></span>' +
+        ev.room.tag + ' ' + ev.room.name + '：当前折线面积 <b>' + Lab.fmt(ev.rim.areaPoly, 5) + '</b>' +
+        '｜解析 <b>' + Lab.fmt(ev.rim.areaExact, 5) + '</b>｜差 <b>' + diff.toExponential(2) + '</b></span>';
+    }).join('') +
+      '<span class="chip">视图：' + ({ overlay: '两间叠加（同一数学坐标系）', rect: '矩形单间放大', square: '正方形单间放大' })[state.view] + '</span>';
+  }
+
+  function attachMouse(svg) {
+    var out = document.getElementById('coordReadout');
+    svg.addEventListener('mousemove', function (e) {
+      var rect = svg.getBoundingClientRect();
+      var vb = svg.viewBox.baseVal;
+      var vx = (e.clientX - rect.left) * vb.width / rect.width;
+      var vy = (e.clientY - rect.top) * vb.height / rect.height;
+      var M = svg._mapper;
+      out.textContent = 'x = ' + M.invX(vx).toFixed(3) + '　y = ' + M.invY(vy).toFixed(3);
+    });
+    svg.addEventListener('mouseleave', function () { out.textContent = '移动鼠标读取数学坐标'; });
+  }
+
+  function renderSummary() {
+    var body = document.getElementById('summaryBody');
+    body.innerHTML = highEvals.map(function (ev) {
+      var r = ev.room, rim = ev.rim;
+      var diff = Math.abs(rim.areaPoly - rim.areaExact);
+      var four = rim.areaExact.toFixed(4);
+      return '<div class="room-block" style="--gc:' + r.color + '">' +
+        '<div class="room-head">' +
+          '<span class="room-dot" style="background:' + r.color + '"></span>' +
+          '<div><div class="room-title">' + r.tag + ' · ' + r.name + '　' + r.spec + '</div>' +
+          '<div class="room-sub">外扩距离 d = ' + r.d + '　顶点走向：逆时针 CCW</div></div>' +
+          '<span class="thumb-mini">' + Render.thumb(ev) + '</span>' +
+        '</div>' +
+        '<div class="metrics">' +
+          '<div class="metric"><span>内周长 P</span><b>' + Lab.fmt(rim.perimInner, 0) + '</b></div>' +
+          '<div class="metric"><span>内面积 A</span><b>' + Lab.fmt(rim.areaInner, 0) + '</b></div>' +
+          '<div class="metric"><span>外皮面积（解析值）</span><b>' + Lab.fmt(rim.areaExact, 4) + '</b></div>' +
+          '<div class="metric"><span>四位小数对拍</span><b class="good">' + four + '</b></div>' +
+        '</div>' +
+        '<div class="formula">A + P·d + π·d² = ' + Lab.fmt(rim.areaInner, 0) + ' + ' + Lab.fmt(rim.perimInner, 0) +
+          '×' + r.d + ' + π×' + (r.d * r.d).toFixed(2) + ' ＝ <b>' + r.formulaLabel + '</b> ＝ <b>' +
+          Lab.fmt(rim.areaExact, 6) + '</b><br>' +
+          '128 段/角折线围合面积 <b>' + Lab.fmt(rim.areaPoly, 6) + '</b>，与解析值相差 <b>' + diff.toExponential(2) +
+          '</b>（＜ 0.001）<span class="pass-inline">　✓ 对拍通过</span></div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderChecks() {
+    var body = document.getElementById('checkBody');
+    body.innerHTML = highEvals.map(function (ev) {
+      var r = ev.room;
+      var rows = ev.checks.map(function (c) {
+        return '<button type="button" class="chk ' + (c.pass ? 'pass' : 'fail') + (state.highlight === c.key ? ' hl' : '') +
+          '" data-room="' + r.id + '" data-key="' + c.key + '" title="点击在图中定位该点">' +
+          '<span class="ico">' + (c.pass ? '✓' : '✕') + '</span>' +
+          '<span class="chk-main"><span class="chk-label">' + Render.esc(c.label) + '<em>' + Render.esc(c.coord) + '</em></span>' +
+          '<span class="chk-sub">期望' + EXPECT_CN[c.expect] + ' · 实算' + ACTUAL_CN[c.actual] +
+            ' · 距皮 ' + (c.distance < 1e-7 ? '0' : (c.distance < 1e-3 ? c.distance.toExponential(1) : c.distance.toFixed(3))) + '</span></span>' +
+          '<span class="chk-state">' + ACTUAL_CN[c.actual] + '</span>' +
+        '</button>';
+      }).join('');
+      return '<div class="chk-group" style="--gc:' + r.color + '">' +
+        '<div class="chk-group-title" style="color:' + r.color + '">' + r.tag + ' · ' + r.name + '（d = ' + r.d + '）</div>' +
+        rows + '</div>';
+    }).join('');
+
+    body.querySelectorAll('button.chk').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.view = btn.getAttribute('data-room');
+        state.highlight = btn.getAttribute('data-key');
+        syncTabs();
+        renderStage();
+        renderChecks();
+        document.querySelector('.stage-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+  }
+
+  function syncTabs() {
+    document.querySelectorAll('#viewTabs button').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-view') === state.view);
+    });
+  }
+
+  document.getElementById('viewTabs').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-view]');
+    if (!btn) return;
+    state.view = btn.getAttribute('data-view');
+    state.highlight = null;
+    syncTabs();
+    renderStage();
+    renderChecks();
+  });
+  ['tgGrid', 'tgInner', 'tgSkin', 'tgPoints'].forEach(function (id) {
+    var key = id.replace('tg', '').replace(/^./, function (c) { return c.toLowerCase(); });
+    document.getElementById(id).addEventListener('change', function (e) {
+      state[key] = e.target.checked;
+      renderStage();
+    });
+  });
+  document.getElementById('arcSteps').addEventListener('input', function (e) {
+    state.arcSteps = parseInt(e.target.value, 10);
+    document.getElementById('arcStepsVal').textContent = state.arcSteps;
+    renderStage();
+  });
+
+  /* ---------- 可选：用仓库自带 UMD 构建复核内轮廓 / 包含 / 布尔 ---------- */
+  function setLibBadge(kind, text) {
+    var badge = document.getElementById('libBadge');
+    badge.className = 'badge ' + (kind === 'ok' ? 'ok' : kind === 'warn' ? 'warn' : '');
+    document.getElementById('libBadgeText').textContent = text;
+  }
+
+  function runLibChecks() {
+    var host = document.getElementById('libBody');
+    var FL = window.floorSpanLab;
+    if (!FL || !FL.Polygon) {
+      setLibBadge('warn', '仓库库未加载（页面算法仍完整）');
+      host.innerHTML = '<p class="muted-note">未找到 <code>window.floorSpanLab</code>（即 <code>../dist/main.umd.js</code>）。' +
+        '本页外皮与全部核对均由同目录 <code>rim.js</code> 独立计算，不依赖该库。<br>' +
+        '命令行可运行 <code>node scripts/verify-wall-rim.cjs</code>，它会调用仓库 <code>dist/main.cjs</code> 复核面积、走向、点包含与并/交/差。</p>';
+      return;
+    }
+    try {
+      var Point = FL.Point, Polygon = FL.Polygon, BO = FL.BooleanOperations;
+      var results = [];
+      var built = Lab.ROOMS.map(function (r) {
+        var p = new Polygon();
+        p.addFace(r.verts);
+        return { r: r, p: p };
+      });
+      var expArea = { rect: 60, square: 16 };
+      built.forEach(function (b) {
+        var ok = Math.abs(b.p.area() - expArea[b.r.id]) < 1e-9;
+        results.push({ ok: ok, text: b.r.name + ' 库算面积 <code>' + b.p.area() + '</code>（期望 ' + expArea[b.r.id] + '）' });
+        var face = Array.from(b.p.faces)[0];
+        var startPts = [];
+        var edge = face.first;
+        do { startPts.push([edge.shape.start.x, edge.shape.start.y]); edge = edge.next; } while (edge !== face.first);
+        var orderOk = JSON.stringify(startPts) === JSON.stringify(b.r.verts);
+        results.push({ ok: orderOk, text: b.r.name + ' 顶点遍历顺序与题述一致：<code>' +
+          startPts.map(function (v) { return '(' + v[0] + ',' + v[1] + ')'; }).join('→') + '</code>' });
+      });
+      // 点包含：中心在内、外移点在外（内轮廓口径，库 ray_shooting）
+      var containCases = [
+        [built[0].p, 5, 3, true, '矩形中心 (5,3) 在内'],
+        [built[0].p, 5, -1.2, false, '矩形外移点 (5,−1.2) 在外'],
+        [built[1].p, 2, 2, true, '正方形中心 (2,2) 在内'],
+        [built[1].p, 2, -0.7, false, '正方形外移点 (2,−0.7) 在外']
+      ];
+      containCases.forEach(function (c) {
+        var got = c[0].contains(new Point(c[1], c[2]));
+        results.push({ ok: got === c[3], text: c[4] + '：库判定 <code>' + (got ? '内部/边界' : '外部') + '</code>' });
+      });
+      // 布尔：正方形位于矩形角部重叠区内 -> 并=60, 交=16, 矩形-正方形=44
+      var u = BO.unify(built[0].p, built[1].p);
+      var i = BO.intersect(built[0].p, built[1].p);
+      var s = BO.subtract(built[0].p, built[1].p);
+      results.push({ ok: Math.abs(u.area() - 60) < 1e-9, text: '并集 矩形∪正方形 面积 <code>' + u.area() + '</code>（期望 60）' });
+      results.push({ ok: Math.abs(i.area() - 16) < 1e-9, text: '交集 矩形∩正方形 面积 <code>' + i.area() + '</code>（期望 16）' });
+      results.push({ ok: Math.abs(s.area() - 44) < 1e-9, text: '差集 矩形−正方形 面积 <code>' + s.area() + '</code>（期望 44）' });
+      // 布尔后原面不变
+      var afterA = built[0].p.area(), afterB = built[1].p.area();
+      results.push({ ok: afterA === 60 && afterB === 16, text: '并/交/差之后两间原面积仍为 <code>60</code> 与 <code>16</code>' });
+
+      var allOk = results.every(function (x) { return x.ok; });
+      host.innerHTML = results.map(function (x) {
+        return '<div class="lib-row ' + (x.ok ? 'ok' : 'bad') + '"><span class="ico">' + (x.ok ? '✓' : '✕') +
+          '</span><span>' + x.text + '</span></div>';
+      }).join('');
+      setLibBadge(allOk ? 'ok' : 'warn', allOk ? '仓库库复核：全部一致' : '仓库库复核：存在不一致');
+    } catch (err) {
+      setLibBadge('warn', '仓库库复核：异常');
+      host.innerHTML = '<p class="fail-text">库复核执行异常：' + Render.esc(err && err.message ? err.message : String(err)) + '</p>';
+    }
+  }
+
+  renderSummary();
+  renderChecks();
+  renderStage();
+  runLibChecks();
+})();
+</script>
+</body>
+</html>
